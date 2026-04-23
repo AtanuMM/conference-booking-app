@@ -1,0 +1,80 @@
+### Conference Booking API — REST Client playbook
+### Sign in via the browser first (http://localhost:4000/api/auth/google)
+### so that the `sid` HttpOnly cookie is set for subsequent requests.
+
+@host = http://localhost:4000
+@base = {{host}}/api
+
+### 0. Health check
+GET {{host}}/health
+
+### 1. Who am I?
+GET {{base}}/auth/me
+
+### 2. List rooms — grab an id from the response and set it below
+GET {{base}}/rooms
+
+@roomId = PASTE_ROOM_ID_HERE
+@date   = 2026-04-22
+
+### 3. Availability grid for a room + date (12 slots)
+GET {{base}}/slots?roomId={{roomId}}&date={{date}}
+
+### 4. Hold a single slot (13:00-14:00 venue-local; adjust the timestamp from step 3)
+# @name hold
+POST {{base}}/bookings/hold
+Content-Type: application/json
+
+{
+  "roomId": "{{roomId}}",
+  "slots": ["2026-04-22T07:30:00.000Z"]
+}
+
+@groupId = {{hold.response.body.data.groupId}}
+
+### 5. Extend the same group with the next slot (14:00-15:00 venue-local)
+POST {{base}}/bookings/hold
+Content-Type: application/json
+
+{
+  "roomId": "{{roomId}}",
+  "groupId": "{{groupId}}",
+  "slots": ["2026-04-22T08:30:00.000Z"]
+}
+
+### 6. Conflict test — re-hold the same slot, expect 409 SLOT_UNAVAILABLE
+POST {{base}}/bookings/hold
+Content-Type: application/json
+
+{
+  "roomId": "{{roomId}}",
+  "slots": ["2026-04-22T07:30:00.000Z"]
+}
+
+### 7. Confirm the whole extended session
+POST {{base}}/bookings/confirm
+Content-Type: application/json
+
+{
+  "groupId": "{{groupId}}"
+}
+
+### 8. Release an in-flight hold (run on a *different* groupId you haven't confirmed)
+DELETE {{base}}/bookings/release
+Content-Type: application/json
+
+{
+  "groupId": "{{groupId}}"
+}
+
+### 9. Release just one slot from the group (extension checkbox toggle)
+DELETE {{base}}/bookings/release
+Content-Type: application/json
+
+{
+  "groupId": "{{groupId}}",
+  "slots": ["2026-04-22T08:30:00.000Z"]
+}
+
+### 10. Log out (clears sid cookie)
+POST {{base}}/auth/logout
